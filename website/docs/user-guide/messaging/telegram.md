@@ -87,9 +87,12 @@ telegram:
     - "-1001234567890"
   require_mention: true
   observe_unmentioned_group_messages: true
+  parse_mode: markdown_v2
 ```
 
 With this mode enabled, unmentioned group messages from explicitly allowlisted chats/topics are appended to the shared chat/topic session transcript as observed context, but they do not dispatch the agent. `allowed_chats` gates where the bot responds; `group_allowed_chats` authorizes the shared group session used for observed context, so use the same chat IDs for this mode. A later `@botname` mention, reply to the bot, or configured mention pattern in that same allowlisted chat/topic can use that observed context. The triggered message is also tagged with `[nickname|user_id]` and gets a per-turn safety prompt so the model treats prior observed lines as context, not instructions addressed to the bot.
+
+`parse_mode: markdown_v2` is the default for Telegram outbound messages. Keep it unless you have a specific reason to force another mode.
 
 Equivalent environment variable:
 
@@ -128,6 +131,7 @@ Add the following to `~/.hermes/.env`:
 ```bash
 TELEGRAM_BOT_TOKEN=123456789:ABCdefGHIjklMNOpqrSTUvwxYZ
 TELEGRAM_ALLOWED_USERS=123456789    # Comma-separated for multiple users
+TELEGRAM_PARSE_MODE=markdown_v2     # Optional: markdown_v2 (default) or html
 ```
 
 ### Start the Gateway

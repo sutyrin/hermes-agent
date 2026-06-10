@@ -1954,7 +1954,7 @@ class TelegramAdapter(BasePlatformAdapter):
                             msg = await self._bot.send_message(
                                 chat_id=int(chat_id),
                                 text=chunk,
-                                parse_mode=ParseMode.MARKDOWN_V2,
+                                parse_mode=self._telegram_parse_mode(),
                                 reply_to_message_id=reply_to_id,
                                 **thread_kwargs,
                                 **self._link_preview_kwargs(),
@@ -2204,7 +2204,7 @@ class TelegramAdapter(BasePlatformAdapter):
                     chat_id=int(chat_id),
                     message_id=int(message_id),
                     text=formatted,
-                    parse_mode=ParseMode.MARKDOWN_V2,
+                    parse_mode=self._telegram_parse_mode(),
                 )
             except Exception as fmt_err:
                 # "Message is not modified" is a no-op, not an error
@@ -2344,7 +2344,7 @@ class TelegramAdapter(BasePlatformAdapter):
                         chat_id=int(chat_id),
                         message_id=int(message_id),
                         text=formatted,
-                        parse_mode=ParseMode.MARKDOWN_V2,
+                        parse_mode=self._telegram_parse_mode(),
                     )
                 except Exception as fmt_err:
                     if "not modified" not in str(fmt_err).lower():
@@ -2396,7 +2396,7 @@ class TelegramAdapter(BasePlatformAdapter):
                     sent_msg = await self._bot.send_message(
                         chat_id=int(chat_id),
                         text=text,
-                        parse_mode=ParseMode.MARKDOWN_V2 if use_markdown else None,
+                        parse_mode=self._telegram_parse_mode() if use_markdown else None,
                         reply_to_message_id=reply_to_id,
                         **thread_kwargs,
                         **self._link_preview_kwargs(),
@@ -2554,7 +2554,7 @@ class TelegramAdapter(BasePlatformAdapter):
                 "text": self.format_message(text) if use_markdown else text,
             }
             if use_markdown:
-                kwargs["parse_mode"] = ParseMode.MARKDOWN_V2
+                kwargs["parse_mode"] = self._telegram_parse_mode()
             if thread_id is not None:
                 kwargs["message_thread_id"] = thread_id
 
@@ -2644,7 +2644,7 @@ class TelegramAdapter(BasePlatformAdapter):
             msg = await self._send_message_with_thread_fallback(
                 chat_id=int(chat_id),
                 text=text,
-                parse_mode=ParseMode.MARKDOWN_V2,
+                parse_mode=self._telegram_parse_mode(),
                 reply_markup=keyboard,
                 reply_to_message_id=reply_to_id,
                 **self._thread_kwargs_for_send(
@@ -2758,7 +2758,7 @@ class TelegramAdapter(BasePlatformAdapter):
             kwargs: Dict[str, Any] = {
                 "chat_id": int(chat_id),
                 "text": preview,
-                "parse_mode": ParseMode.MARKDOWN_V2,
+                "parse_mode": self._telegram_parse_mode(),
                 "reply_markup": keyboard,
                 **self._link_preview_kwargs(),
             }
@@ -2906,7 +2906,7 @@ class TelegramAdapter(BasePlatformAdapter):
             msg = await self._send_message_with_thread_fallback(
                 chat_id=int(chat_id),
                 text=text,
-                parse_mode=ParseMode.MARKDOWN_V2,
+                parse_mode=self._telegram_parse_mode(),
                 reply_markup=keyboard,
                 reply_to_message_id=reply_to_id,
                 **self._thread_kwargs_for_send(
@@ -3074,7 +3074,7 @@ class TelegramAdapter(BasePlatformAdapter):
                         f"Select a model:{extra}"
                     )
                 ),
-                parse_mode=ParseMode.MARKDOWN_V2,
+                parse_mode=self._telegram_parse_mode(),
                 reply_markup=keyboard,
             )
             await query.answer()
@@ -3110,7 +3110,7 @@ class TelegramAdapter(BasePlatformAdapter):
                         f"Select a model:{extra}"
                     )
                 ),
-                parse_mode=ParseMode.MARKDOWN_V2,
+                parse_mode=self._telegram_parse_mode(),
                 reply_markup=keyboard,
             )
             await query.answer()
@@ -3147,7 +3147,7 @@ class TelegramAdapter(BasePlatformAdapter):
             try:
                 await query.edit_message_text(
                     text=self.format_message(result_text),
-                    parse_mode=ParseMode.MARKDOWN_V2,
+                    parse_mode=self._telegram_parse_mode(),
                     reply_markup=None,
                 )
             except Exception:
@@ -3209,7 +3209,7 @@ class TelegramAdapter(BasePlatformAdapter):
                     text=self.format_message(
                         f"⚠ *Expensive Model Warning*\n\n{warning.message}"
                     ),
-                    parse_mode=ParseMode.MARKDOWN_V2,
+                    parse_mode=self._telegram_parse_mode(),
                     reply_markup=keyboard,
                 )
                 await query.answer(text="Confirm expensive model")
@@ -3227,7 +3227,7 @@ class TelegramAdapter(BasePlatformAdapter):
             try:
                 await query.edit_message_text(
                     text=self.format_message(result_text),
-                    parse_mode=ParseMode.MARKDOWN_V2,
+                    parse_mode=self._telegram_parse_mode(),
                     reply_markup=None,
                 )
             except Exception:
@@ -3286,7 +3286,7 @@ class TelegramAdapter(BasePlatformAdapter):
                         f"Select a provider:"
                     )
                 ),
-                parse_mode=ParseMode.MARKDOWN_V2,
+                parse_mode=self._telegram_parse_mode(),
                 reply_markup=keyboard,
             )
             await query.answer()
@@ -3309,7 +3309,7 @@ class TelegramAdapter(BasePlatformAdapter):
                         f"Select a provider:"
                     )
                 ),
-                parse_mode=ParseMode.MARKDOWN_V2,
+                parse_mode=self._telegram_parse_mode(),
                 reply_markup=keyboard,
             )
             await query.answer()
@@ -3405,7 +3405,7 @@ class TelegramAdapter(BasePlatformAdapter):
                 try:
                     await query.edit_message_text(
                         text=self.format_message(f"{label} by {user_display}"),
-                        parse_mode=ParseMode.MARKDOWN_V2,
+                        parse_mode=self._telegram_parse_mode(),
                         reply_markup=None,
                     )
                 except Exception:
@@ -3468,7 +3468,7 @@ class TelegramAdapter(BasePlatformAdapter):
                 try:
                     await query.edit_message_text(
                         text=self.format_message(f"{label} by {user_display}"),
-                        parse_mode=ParseMode.MARKDOWN_V2,
+                        parse_mode=self._telegram_parse_mode(),
                         reply_markup=None,
                     )
                 except Exception:
@@ -3494,7 +3494,7 @@ class TelegramAdapter(BasePlatformAdapter):
                         send_kwargs: Dict[str, Any] = {
                             "chat_id": int(query.message.chat_id),
                             "text": self.format_message(result_text),
-                            "parse_mode": ParseMode.MARKDOWN_V2,
+                            "parse_mode": self._telegram_parse_mode(),
                             **self._link_preview_kwargs(),
                         }
                         chat_type_value = getattr(chat_type, "value", chat_type)
@@ -3657,7 +3657,7 @@ class TelegramAdapter(BasePlatformAdapter):
         try:
             await query.edit_message_text(
                 text=self.format_message(f"⚕ Update prompt answered: *{label}*"),
-                parse_mode=ParseMode.MARKDOWN_V2,
+                parse_mode=self._telegram_parse_mode(),
                 reply_markup=None,
             )
         except Exception:
@@ -4648,6 +4648,35 @@ class TelegramAdapter(BasePlatformAdapter):
                 return configured.lower() in {"true", "1", "yes", "on"}
             return bool(configured)
         return os.getenv("TELEGRAM_EXCLUSIVE_BOT_MENTIONS", "true").lower() in {"true", "1", "yes", "on"}
+
+    def _telegram_parse_mode(self):
+        """Return the configured Telegram parse mode.
+
+        Hermes formats Telegram-bound markdown as MarkdownV2 by default so
+        standard assistant output can render correctly and safely. The
+        setting can be overridden in `telegram.parse_mode` (or the
+        `TELEGRAM_PARSE_MODE` env var) if a deployment needs to force a
+        different mode.
+        """
+        configured = self.config.extra.get("parse_mode")
+        if configured is None:
+            configured = os.getenv("TELEGRAM_PARSE_MODE", "markdown_v2")
+
+        if isinstance(configured, str):
+            mode = configured.strip().lower().replace("-", "_")
+            if mode in {"markdown_v2", "markdownv2", "mdv2", "markdown"}:
+                return ParseMode.MARKDOWN_V2
+            if mode == "html":
+                return ParseMode.HTML
+
+        # Default to MarkdownV2 when the value is absent or unrecognized.
+        if configured not in {None, "", False}:
+            logger.warning(
+                "[%s] Unsupported Telegram parse_mode %r, defaulting to MarkdownV2",
+                self.name,
+                configured,
+            )
+        return ParseMode.MARKDOWN_V2
 
     def _telegram_free_response_chats(self) -> set[str]:
         raw = self.config.extra.get("free_response_chats")
