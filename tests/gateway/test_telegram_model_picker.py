@@ -99,6 +99,31 @@ class TestTelegramModelPicker:
         assert "`model_1`" in edit_kwargs["text"]
 
     @pytest.mark.asyncio
+    async def test_back_button_answers_callback_before_edit(self):
+        adapter = _make_adapter()
+        adapter._model_picker_state["12345"] = {
+            "providers": [{"slug": "provider_one", "name": "Provider One", "total_models": 1, "is_current": True}],
+            "current_model": "model_1",
+            "current_provider": "provider_one",
+            "session_key": "s",
+            "on_model_selected": AsyncMock(),
+            "msg_id": 42,
+        }
+
+        order = []
+        query = AsyncMock()
+        query.data = "mb"
+        query.message = MagicMock()
+        query.message.chat_id = 12345
+        query.from_user = MagicMock()
+        query.answer = AsyncMock(side_effect=lambda *a, **k: order.append("answer"))
+        query.edit_message_text = AsyncMock(side_effect=lambda *a, **k: order.append("edit"))
+
+        await adapter._handle_model_picker_callback(query, "mb", "12345")
+
+        assert order[:2] == ["answer", "edit"]
+
+    @pytest.mark.asyncio
     async def test_model_selected_edits_message_on_success(self):
         """Regression: the mm: (model selected → switch) success path must
         edit the picker message to show the confirmation and remove the
@@ -124,12 +149,14 @@ class TestTelegramModelPicker:
         query.data = "mm:0"
         query.message = MagicMock()
         query.message.chat_id = 12345
-        query.answer = AsyncMock()
-        query.edit_message_text = AsyncMock()
+        order = []
+        query.answer = AsyncMock(side_effect=lambda *a, **k: order.append("answer"))
+        query.edit_message_text = AsyncMock(side_effect=lambda *a, **k: order.append("edit"))
 
         await adapter._handle_model_picker_callback(query, "mm:0", "12345")
 
         callback.assert_awaited_once()
+        assert order[:2] == ["answer", "edit"]
         query.edit_message_text.assert_awaited()
         edit_kwargs = query.edit_message_text.call_args[1]
         assert "MARKDOWN_V2" in repr(edit_kwargs["parse_mode"])

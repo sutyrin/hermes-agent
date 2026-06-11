@@ -3066,6 +3066,10 @@ class TelegramAdapter(BasePlatformAdapter):
             shown = len(models)
             extra = f"\n_{total - shown} more available — type `/model <name>` directly_" if total > shown else ""
 
+            # Ack the callback before editing the message so Telegram clears the
+            # button spinner immediately even if the edit is throttled.
+            await query.answer()
+
             await query.edit_message_text(
                 text=self.format_message(
                     (
@@ -3077,7 +3081,6 @@ class TelegramAdapter(BasePlatformAdapter):
                 parse_mode=self._telegram_parse_mode(),
                 reply_markup=keyboard,
             )
-            await query.answer()
 
         elif data.startswith("mg:"):
             # --- Page navigation ---
@@ -3102,6 +3105,9 @@ class TelegramAdapter(BasePlatformAdapter):
             shown = len(models)
             extra = f"\n_{total - shown} more available — type `/model <name>` directly_" if total > shown else ""
 
+            # Ack first so page-navigation taps feel responsive during edits.
+            await query.answer()
+
             await query.edit_message_text(
                 text=self.format_message(
                     (
@@ -3113,7 +3119,6 @@ class TelegramAdapter(BasePlatformAdapter):
                 parse_mode=self._telegram_parse_mode(),
                 reply_markup=keyboard,
             )
-            await query.answer()
 
         elif data.startswith("mc:"):
             # --- Expensive model confirmed: perform the switch ---
@@ -3135,6 +3140,10 @@ class TelegramAdapter(BasePlatformAdapter):
             if not callback:
                 await query.answer(text="Picker expired.")
                 return
+
+            # Ack before the switch callback — it may do model resolution and
+            # cache work that takes noticeable time.
+            await query.answer()
 
             switch_failed = False
             try:
@@ -3159,9 +3168,6 @@ class TelegramAdapter(BasePlatformAdapter):
                     )
                 except Exception:
                     pass
-            await query.answer(
-                text="Switch failed." if switch_failed else "Model switched!"
-            )
             self._model_picker_state.pop(chat_id, None)
 
         elif data.startswith("mm:"):
@@ -3184,6 +3190,10 @@ class TelegramAdapter(BasePlatformAdapter):
             if not callback:
                 await query.answer(text="Picker expired.")
                 return
+
+            # Ack before running any expensive warning lookup or switch logic so
+            # the inline button doesn't appear stuck.
+            await query.answer()
 
             try:
                 from hermes_cli.model_cost_guard import expensive_model_warning
@@ -3212,7 +3222,6 @@ class TelegramAdapter(BasePlatformAdapter):
                     parse_mode=self._telegram_parse_mode(),
                     reply_markup=keyboard,
                 )
-                await query.answer(text="Confirm expensive model")
                 return
 
             switch_failed = False
@@ -3240,9 +3249,6 @@ class TelegramAdapter(BasePlatformAdapter):
                     )
                 except Exception:
                     pass
-            await query.answer(
-                text="Switch failed." if switch_failed else "Model switched!"
-            )
 
             # Clean up state
             self._model_picker_state.pop(chat_id, None)
@@ -3278,6 +3284,9 @@ class TelegramAdapter(BasePlatformAdapter):
             ])
             keyboard = InlineKeyboardMarkup(rows)
 
+            # Ack before editing so grouped-provider drill-down feels instant.
+            await query.answer()
+
             await query.edit_message_text(
                 text=self.format_message(
                     (
@@ -3289,7 +3298,6 @@ class TelegramAdapter(BasePlatformAdapter):
                 parse_mode=self._telegram_parse_mode(),
                 reply_markup=keyboard,
             )
-            await query.answer()
 
         elif data == "mb":
             # --- Back to provider list (folds groups) ---
@@ -3299,6 +3307,10 @@ class TelegramAdapter(BasePlatformAdapter):
                 provider_label = get_label(state["current_provider"])
             except Exception:
                 provider_label = state["current_provider"]
+
+            # Ack before editing so the back button clears Telegram's spinner
+            # immediately even if the edit hits flood-control backoff.
+            await query.answer()
 
             await query.edit_message_text(
                 text=self.format_message(
@@ -3312,16 +3324,15 @@ class TelegramAdapter(BasePlatformAdapter):
                 parse_mode=self._telegram_parse_mode(),
                 reply_markup=keyboard,
             )
-            await query.answer()
 
         elif data == "mx":
             # --- Cancel ---
             self._model_picker_state.pop(chat_id, None)
+            await query.answer()
             await query.edit_message_text(
                 text="Model selection cancelled.",
                 reply_markup=None,
             )
-            await query.answer()
 
         else:
             # Catch-all (e.g. page counter button "mx:noop")
