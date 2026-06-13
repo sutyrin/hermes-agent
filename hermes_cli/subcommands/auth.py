@@ -36,6 +36,13 @@ def build_auth_parser(subparsers, *, cmd_auth: Callable) -> None:
     auth_add.add_argument("--client-id", help="OAuth client id")
     auth_add.add_argument("--scope", help="OAuth scope override")
     auth_add.add_argument(
+        "--claude-config-dir",
+        help=(
+            "Anthropic only: import an existing Claude Code config directory "
+            "as a pool entry without running OAuth login"
+        ),
+    )
+    auth_add.add_argument(
         "--no-browser",
         action="store_true",
         help="Do not auto-open a browser for OAuth login",

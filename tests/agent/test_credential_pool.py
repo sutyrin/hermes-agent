@@ -2998,3 +2998,55 @@ def test_codex_oauth_nonterminal_refresh_does_not_quarantine(tmp_path, monkeypat
     tokens = auth_payload["providers"]["openai-codex"].get("tokens", {})
     assert tokens.get("access_token") == "old-access-token"
     assert tokens.get("refresh_token") == "old-refresh-token"
+
+
+def test_anthropic_claude_config_dir_dead_entry_resyncs_from_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    config_dir = tmp_path / "tokens" / "acct-a"
+    config_dir.mkdir(parents=True)
+    (config_dir / ".credentials.json").write_text(json.dumps({
+        "claudeAiOauth": {
+            "accessToken": "access-new",
+            "refreshToken": "refresh-new",
+            "expiresAt": 1893456000000,
+        }
+    }))
+    _write_auth_store(
+        tmp_path,
+        {
+            "version": 1,
+            "credential_pool": {
+                "anthropic": [
+                    {
+                        "id": "cred-a",
+                        "label": "acct-a",
+                        "auth_type": "oauth",
+                        "priority": 0,
+                        "source": "manual:claude_config_dir",
+                        "access_token": "access-old",
+                        "refresh_token": "refresh-old",
+                        "expires_at_ms": 1000,
+                        "claude_config_dir": str(config_dir),
+                        "last_status": "dead",
+                        "last_status_at": time.time(),
+                        "last_error_code": 401,
+                        "last_error_reason": "invalid_grant",
+                    }
+                ]
+            },
+        },
+    )
+
+    from agent.credential_pool import load_pool
+
+    pool = load_pool("anthropic")
+    assert pool.has_available()
+
+    payload = json.loads((tmp_path / "hermes" / "auth.json").read_text())
+    entry = payload["credential_pool"]["anthropic"][0]
+    assert entry["access_token"] == "access-new"
+    assert entry["refresh_token"] == "refresh-new"
+    assert entry["expires_at_ms"] == 1893456000000
+    assert entry["last_status"] is None
+    assert entry["last_error_code"] is None

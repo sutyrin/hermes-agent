@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 import sys
 import time
 from types import SimpleNamespace
@@ -223,6 +224,38 @@ def auth_add_command(args) -> None:
 
     if provider == "anthropic":
         from agent import anthropic_adapter as anthropic_mod
+
+        claude_config_dir = str(getattr(args, "claude_config_dir", None) or "").strip()
+        if claude_config_dir:
+            config_path = Path(claude_config_dir).expanduser().resolve()
+            creds = anthropic_mod.read_claude_code_credentials(config_dir=str(config_path))
+            if not creds:
+                raise SystemExit(
+                    f"No Claude Code OAuth credentials found at {config_path / '.credentials.json'}"
+                )
+            label = (getattr(args, "label", None) or "").strip() or label_from_token(
+                creds.get("accessToken", ""),
+                config_path.name or _oauth_default_label(provider, len(pool.entries()) + 1),
+            )
+            entry = PooledCredential(
+                provider=provider,
+                id=uuid.uuid4().hex[:6],
+                label=label,
+                auth_type=AUTH_TYPE_OAUTH,
+                priority=0,
+                source=f"{SOURCE_MANUAL}:claude_config_dir",
+                access_token=creds.get("accessToken", ""),
+                refresh_token=creds.get("refreshToken"),
+                expires_at_ms=creds.get("expiresAt"),
+                base_url=_provider_base_url(provider),
+                extra={"claude_config_dir": str(config_path)},
+            )
+            pool.add_entry(entry)
+            print(
+                f'Added {provider} Claude-config credential #{len(pool.entries())}: '
+                f'"{entry.label}" ({config_path})'
+            )
+            return
 
         creds = anthropic_mod.run_hermes_oauth_login_pure()
         if not creds:

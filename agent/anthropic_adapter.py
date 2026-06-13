@@ -911,12 +911,31 @@ def _read_claude_code_credentials_from_keychain() -> Optional[Dict[str, Any]]:
     return None
 
 
-def read_claude_code_credentials() -> Optional[Dict[str, Any]]:
+def _claude_config_credentials_path(config_dir: Optional[str] = None) -> Path:
+    """Return Claude Code's credentials file path for a config directory.
+
+    Claude Code treats ``CLAUDE_CONFIG_DIR`` as the root of its full config
+    tree (credentials, sessions, projects). Hermes mirrors that convention so a
+    pool entry can point at a token-specific config root without copying
+    single-use refresh tokens between homes.
+    """
+    root = (config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or "").strip()
+    if root:
+        return Path(root).expanduser() / ".credentials.json"
+    return Path.home() / ".claude" / ".credentials.json"
+
+
+def read_claude_code_credentials(config_dir: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Read refreshable Claude Code OAuth credentials.
 
-    Checks two sources in order:
+    Checks two sources in order when no config dir is selected:
       1. macOS Keychain (Darwin only) — "Claude Code-credentials" entry
       2. ~/.claude/.credentials.json file
+
+    When *config_dir* (or ``CLAUDE_CONFIG_DIR``) is set, reads only
+    ``<config_dir>/.credentials.json``. Keychain credentials are intentionally
+    skipped in that mode because the caller asked for a concrete token-store
+    directory.
 
     This intentionally excludes ~/.claude.json primaryApiKey. Opencode's
     subscription flow is OAuth/setup-token based with refreshable credentials,
@@ -925,13 +944,15 @@ def read_claude_code_credentials() -> Optional[Dict[str, Any]]:
 
     Returns dict with {accessToken, refreshToken?, expiresAt?} or None.
     """
-    # Try macOS Keychain first (covers Claude Code >=2.1.114)
-    kc_creds = _read_claude_code_credentials_from_keychain()
-    if kc_creds:
-        return kc_creds
+    selected_config_dir = (config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or "").strip()
+    if not selected_config_dir:
+        # Try macOS Keychain first (covers Claude Code >=2.1.114)
+        kc_creds = _read_claude_code_credentials_from_keychain()
+        if kc_creds:
+            return kc_creds
 
     # Fall back to JSON file
-    cred_path = Path.home() / ".claude" / ".credentials.json"
+    cred_path = _claude_config_credentials_path(config_dir)
     if cred_path.exists():
         try:
             data = json.loads(cred_path.read_text(encoding="utf-8"))
@@ -944,9 +965,10 @@ def read_claude_code_credentials() -> Optional[Dict[str, Any]]:
                         "refreshToken": oauth_data.get("refreshToken", ""),
                         "expiresAt": oauth_data.get("expiresAt", 0),
                         "source": "claude_code_credentials_file",
+                        "config_dir": str(cred_path.parent),
                     }
         except (json.JSONDecodeError, OSError, IOError) as e:
-            logger.debug("Failed to read ~/.claude/.credentials.json: %s", e)
+            logger.debug("Failed to read Claude Code credentials file %s: %s", cred_path, e)
 
     return None
 
@@ -1057,15 +1079,21 @@ def _write_claude_code_credentials(
     expires_at_ms: int,
     *,
     scopes: Optional[list] = None,
+    config_dir: Optional[str] = None,
 ) -> None:
-    """Write refreshed credentials back to ~/.claude/.credentials.json.
+    """Write refreshed credentials back to Claude Code's credentials file.
+
+    Defaults to ``CLAUDE_CONFIG_DIR/.credentials.json`` when the environment is
+    set, otherwise ``~/.claude/.credentials.json``. Callers managing a
+    multi-token pool should pass the pool entry's config dir explicitly so the
+    single-use refresh token is rotated in place.
 
     The optional *scopes* list (e.g. ``["user:inference", "user:profile", ...]``)
     is persisted so that Claude Code's own auth check recognises the credential
     as valid.  Claude Code >=2.1.81 gates on the presence of ``"user:inference"``
     in the stored scopes before it will use the token.
     """
-    cred_path = Path.home() / ".claude" / ".credentials.json"
+    cred_path = _claude_config_credentials_path(config_dir)
     try:
         # Read existing file to preserve other fields
         existing = {}

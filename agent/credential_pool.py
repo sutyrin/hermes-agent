@@ -123,6 +123,10 @@ _EXTRA_KEYS = frozenset({
     "token_type", "scope", "client_id", "portal_base_url", "obtained_at",
     "expires_in", "agent_key_id", "agent_key_expires_in", "agent_key_reused",
     "agent_key_obtained_at", "tls", "secret_source", "secret_fingerprint",
+    # Claude Code multi-token pool: each entry may point at its authoritative
+    # CLAUDE_CONFIG_DIR. Tokens are still stored in access_token/refresh_token
+    # for status/rotation, but refreshes and external login sync use this path.
+    "claude_config_dir",
 })
 
 
@@ -539,26 +543,34 @@ class CredentialPool:
         return updated
 
     def _sync_anthropic_entry_from_credentials_file(self, entry: PooledCredential) -> PooledCredential:
-        """Sync a claude_code pool entry from ~/.claude/.credentials.json if tokens differ.
+        """Sync a Claude Code pool entry from its authoritative config dir.
 
-        OAuth refresh tokens are single-use. When something external (e.g.
-        Claude Code CLI, or another profile's pool) refreshes the token, it
-        writes the new pair to ~/.claude/.credentials.json. The pool entry's
-        refresh token becomes stale. This method detects that and syncs.
+        OAuth refresh tokens are single-use. When something external (Claude
+        Code itself, or a human re-login) refreshes a token, it writes the new
+        pair to that account's ``CLAUDE_CONFIG_DIR/.credentials.json``. The pool
+        entry's refresh token then becomes stale. This method detects that and
+        adopts the file's current token pair.
         """
-        if self.provider != "anthropic" or entry.source != "claude_code":
+        if self.provider != "anthropic":
+            return entry
+        if entry.source not in {"claude_code", "manual:claude_config_dir"}:
             return entry
         try:
             from agent.anthropic_adapter import read_claude_code_credentials
-            creds = read_claude_code_credentials()
+            config_dir = str(getattr(entry, "claude_config_dir", "") or "").strip() or None
+            creds = read_claude_code_credentials(config_dir=config_dir)
             if not creds:
                 return entry
             file_refresh = creds.get("refreshToken", "")
             file_access = creds.get("accessToken", "")
             file_expires = creds.get("expiresAt", 0)
-            # If the credentials file has a different token pair, sync it
+            # If the credentials file has a different token pair, sync it.
+            # Also clear DEAD/EXHAUSTED: a human re-login is an explicit repair.
             if file_refresh and file_refresh != entry.refresh_token:
-                logger.debug("Pool entry %s: syncing tokens from credentials file (refresh token changed)", entry.id)
+                logger.debug(
+                    "Pool entry %s: syncing tokens from Claude config dir %s (refresh token changed)",
+                    entry.id, config_dir or "~/.claude",
+                )
                 updated = replace(
                     entry,
                     access_token=file_access,
@@ -567,12 +579,15 @@ class CredentialPool:
                     last_status=None,
                     last_status_at=None,
                     last_error_code=None,
+                    last_error_reason=None,
+                    last_error_message=None,
+                    last_error_reset_at=None,
                 )
                 self._replace_entry(entry, updated)
                 self._persist()
                 return updated
         except Exception as exc:
-            logger.debug("Failed to sync from credentials file: %s", exc)
+            logger.debug("Failed to sync from Claude credentials file: %s", exc)
         return entry
 
     def _sync_codex_entry_from_auth_store(self, entry: PooledCredential) -> PooledCredential:
@@ -880,13 +895,14 @@ class CredentialPool:
                 # Keep ~/.claude/.credentials.json in sync so that the
                 # fallback path (resolve_anthropic_token) and other profiles
                 # see the latest tokens.
-                if entry.source == "claude_code":
+                if entry.source in {"claude_code", "manual:claude_config_dir"}:
                     try:
                         from agent.anthropic_adapter import _write_claude_code_credentials
                         _write_claude_code_credentials(
                             refreshed["access_token"],
                             refreshed["refresh_token"],
                             refreshed["expires_at_ms"],
+                            config_dir=str(getattr(entry, "claude_config_dir", "") or "") or None,
                         )
                     except Exception as wexc:
                         logger.debug("Failed to write refreshed token to credentials file: %s", wexc)
@@ -942,7 +958,7 @@ class CredentialPool:
             # For anthropic claude_code entries: the refresh token may have been
             # consumed by another process. Check if ~/.claude/.credentials.json
             # has a newer token pair and retry once.
-            if self.provider == "anthropic" and entry.source == "claude_code":
+            if self.provider == "anthropic" and entry.source in {"claude_code", "manual:claude_config_dir"}:
                 synced = self._sync_anthropic_entry_from_credentials_file(entry)
                 if synced.refresh_token != entry.refresh_token:
                     logger.debug("Retrying refresh with synced token from credentials file")
@@ -969,6 +985,7 @@ class CredentialPool:
                                 refreshed["access_token"],
                                 refreshed["refresh_token"],
                                 refreshed["expires_at_ms"],
+                                config_dir=str(getattr(synced, "claude_config_dir", "") or "") or None,
                             )
                         except Exception as wexc:
                             logger.debug("Failed to write refreshed token to credentials file (retry path): %s", wexc)
@@ -1239,7 +1256,7 @@ class CredentialPool:
             # For anthropic claude_code entries, sync from the credentials file
             # before any status/refresh checks. This picks up tokens refreshed
             # by other processes (Claude Code CLI, other Hermes profiles).
-            if (self.provider == "anthropic" and entry.source == "claude_code"
+            if (self.provider == "anthropic" and entry.source in {"claude_code", "manual:claude_config_dir"}
                     and entry.last_status in {STATUS_EXHAUSTED, STATUS_DEAD}):
                 synced = self._sync_anthropic_entry_from_credentials_file(entry)
                 if synced is not entry:

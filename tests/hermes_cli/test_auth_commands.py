@@ -1911,3 +1911,39 @@ def test_auth_remove_codex_manual_device_code_suppresses_canonical(tmp_path, mon
 
     auth_remove_command(SimpleNamespace(provider="openai-codex", target="1"))
     assert is_source_suppressed("openai-codex", "device_code")
+
+
+def test_auth_add_anthropic_claude_config_dir_persists_path(tmp_path, monkeypatch):
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    _write_auth_store(tmp_path, {"version": 1, "providers": {}})
+
+    config_dir = tmp_path / "tokens" / "acct-a"
+    config_dir.mkdir(parents=True)
+    token = _jwt_with_email("acct-a@example.com")
+    (config_dir / ".credentials.json").write_text(json.dumps({
+        "claudeAiOauth": {
+            "accessToken": token,
+            "refreshToken": "refresh-a",
+            "expiresAt": 1711234567000,
+        }
+    }))
+
+    from hermes_cli.auth_commands import auth_add_command
+
+    class _Args:
+        provider = "anthropic"
+        auth_type = "oauth"
+        api_key = None
+        label = None
+        claude_config_dir = str(config_dir)
+
+    auth_add_command(_Args())
+
+    payload = json.loads((tmp_path / "hermes" / "auth.json").read_text())
+    entries = payload["credential_pool"]["anthropic"]
+    entry = next(item for item in entries if item["source"] == "manual:claude_config_dir")
+    assert entry["label"] == "acct-a@example.com"
+    assert entry["refresh_token"] == "refresh-a"
+    assert entry["expires_at_ms"] == 1711234567000
+    assert entry["claude_config_dir"] == str(config_dir.resolve())
