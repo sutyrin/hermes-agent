@@ -31,6 +31,20 @@ from typing import Any, Iterable, Optional
 _DEFAULT_FIELDS: tuple[str, ...] = ("model", "context_pct", "cwd")
 _SEP = " · "
 
+# Reuse model-label mapping from display.runtime_prefix.model_labels so the
+# footer shows the same compact badge as the prefix would.
+def _model_label(model: str | None, model_labels: dict[str, str] | None) -> str:
+    """Return the model label, always wrapped for italics in Telegram markdown.
+
+    We preserve the human-friendly short model name fallback, but still wrap it
+    in emphasis markers so the footer suffix remains visually distinct even when
+    no custom label mapping exists for the active model.
+    """
+    short = _model_short(model)
+    label = (model_labels or {}).get(short)
+    rendered = label or short
+    return f"*{rendered}*" if rendered else ""
+
 
 def _home_relative_cwd(cwd: str) -> str:
     """Return *cwd* with ``$HOME`` collapsed to ``~``.  Empty string if unset."""
@@ -95,6 +109,7 @@ def format_runtime_footer(
     context_length: Optional[int],
     cwd: Optional[str] = None,
     fields: Iterable[str] = _DEFAULT_FIELDS,
+    model_labels: Optional[dict[str, str]] = None,
 ) -> str:
     """Render the footer line, or return "" if no fields have data.
 
@@ -106,7 +121,7 @@ def format_runtime_footer(
         if field == "model":
             m = _model_short(model)
             if m:
-                parts.append(m)
+                parts.append(_model_label(model, model_labels))
         elif field == "context_pct":
             if context_length and context_length > 0 and context_tokens >= 0:
                 pct = max(0, min(100, round((context_tokens / context_length) * 100)))
@@ -136,14 +151,26 @@ def build_footer_line(
     Returns the footer text (empty string when disabled or no data).  Callers
     append this to the final response themselves, preserving a single blank
     line of separation.
+
+    Also reads ``display.runtime_prefix.model_labels`` so the footer can show
+    the same compact badge as the prefix feature.
     """
     cfg = resolve_footer_config(user_config, platform_key)
     if not cfg.get("enabled"):
         return ""
+    # Read model_labels from runtime_prefix config for consistent labels
+    _display = (user_config or {}).get("display") or {}
+    _prefix_cfg = _display.get("runtime_prefix") or {}
+    _model_labels: dict[str, str] | None = (
+        {str(k): str(v) for k, v in _prefix_cfg["model_labels"].items()}
+        if isinstance(_prefix_cfg.get("model_labels"), dict)
+        else None
+    )
     return format_runtime_footer(
         model=model,
         context_tokens=context_tokens,
         context_length=context_length,
         cwd=cwd,
         fields=cfg.get("fields") or _DEFAULT_FIELDS,
+        model_labels=_model_labels,
     )

@@ -67,7 +67,7 @@ def test_format_footer_all_fields(monkeypatch, tmp_path):
         cwd=None,  # falls back to TERMINAL_CWD env var
         fields=("model", "context_pct", "cwd"),
     )
-    assert out == "gpt-5.4 · 68% · ~/projects/hermes"
+    assert out == "*gpt-5.4* · 68% · ~/projects/hermes"
 
 
 def test_format_footer_skips_missing_context_length():
@@ -80,7 +80,7 @@ def test_format_footer_skips_missing_context_length():
     )
     # context_pct dropped silently; no "?%" artifact
     assert "%" not in out
-    assert "gpt-5.4" in out
+    assert "*gpt-5.4*" in out
     assert "/tmp/wd" in out
 
 
@@ -124,7 +124,7 @@ def test_format_footer_drops_cwd_when_empty(monkeypatch):
         fields=("model", "context_pct", "cwd"),
     )
     # cwd silently dropped; model + pct remain
-    assert out == "gpt-5.4 · 50%"
+    assert out == "*gpt-5.4* · 50%"
 
 
 def test_format_footer_custom_field_order():
@@ -134,7 +134,7 @@ def test_format_footer_custom_field_order():
         cwd="/opt/project",
         fields=("context_pct", "model"),  # swapped + no cwd
     )
-    assert out == "50% · gpt-5.4"
+    assert out == "50% · *gpt-5.4*"
 
 
 def test_format_footer_unknown_field_silently_ignored():
@@ -144,7 +144,7 @@ def test_format_footer_unknown_field_silently_ignored():
         cwd="/x",
         fields=("model", "bogus", "context_pct"),
     )
-    assert out == "gpt-5.4 · 50%"
+    assert out == "*gpt-5.4* · 50%"
 
 
 # ---------------------------------------------------------------------------
@@ -227,7 +227,7 @@ def test_build_footer_returns_rendered_when_enabled(monkeypatch, tmp_path):
         cwd=str(tmp_path / "proj"),
     )
     (tmp_path / "proj").mkdir(exist_ok=True)
-    assert "gpt-5.4" in out
+    assert "*gpt-5.4*" in out
     assert "25%" in out
 
 
