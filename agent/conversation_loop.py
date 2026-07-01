@@ -368,6 +368,32 @@ def _get_continuation_prompt(is_partial_stub: bool, dropped_tools: Optional[List
         )
 
 
+def _resolve_max_turn_seconds() -> Optional[float]:
+    """Effective hard per-turn wall-clock cap for THIS process, or None.
+
+    Returns the configured cap (``HERMES_MAX_TURN_SECONDS`` env →
+    ``agent.max_turn_seconds`` config; see ``hermes_cli.timeouts``), except that
+    kanban/autonomous workers are DELIBERATELY excluded and always get ``None``.
+
+    Workers are bounded by their iteration budget and carry their own
+    timed-out failure bookkeeping — claim release plus the failure-limit
+    circuit breaker — keyed to the iteration/budget exit in ``turn_finalizer``.
+    A wall-clock break would skip that bookkeeping (leaving the task claimed and
+    the breaker un-tripped), so a worker must never be time-capped, even if the
+    cap was set fleet-wide via ``config.yaml``.  The interactive gateway process
+    opts in instead (per-process env var, or the shared config when no worker
+    shares that ``HERMES_HOME``).
+
+    The ``hermes_cli.timeouts`` import is lazy to match this file's convention
+    (every other ``hermes_cli`` use here is lazy) and avoid any import-cycle
+    fragility.
+    """
+    if os.environ.get("HERMES_KANBAN_TASK"):
+        return None
+    from hermes_cli.timeouts import get_max_turn_seconds
+    return get_max_turn_seconds()
+
+
 def run_conversation(
     agent,
     user_message: str,
@@ -458,6 +484,21 @@ def run_conversation(
             should_review_memory=_should_review_memory,
         )
 
+    # Hard per-turn wall-clock deadline (opt-in).  The iteration budget caps the
+    # NUMBER of API calls but not their total wall-clock cost: a slow or stalled
+    # provider stream, retried across many tool iterations, can keep a single
+    # turn alive for hours — which the gateway surfaces as an endless "typing…"
+    # indicator on Telegram.  When ``HERMES_MAX_TURN_SECONDS`` /
+    # ``agent.max_turn_seconds`` is set, the loop stops once the deadline passes.
+    # Unset → no cap (historical behaviour).  See ``_resolve_max_turn_seconds``
+    # for why kanban/autonomous workers are excluded.
+    _max_turn_seconds = _resolve_max_turn_seconds()
+    _turn_deadline = (
+        time.monotonic() + _max_turn_seconds
+        if _max_turn_seconds and _max_turn_seconds > 0
+        else None
+    )
+
     while (api_call_count < agent.max_iterations and agent.iteration_budget.remaining > 0) or agent._budget_grace_call:
         # Reset per-turn checkpoint dedup so each iteration can take one snapshot
         agent._checkpoint_mgr.new_turn()
@@ -470,6 +511,20 @@ def run_conversation(
                 agent._safe_print("\n⚡ Breaking out of tool loop due to interrupt...")
             break
         
+        # Enforce the hard per-turn wall-clock deadline before starting another
+        # (potentially long / stalling) API call.  Checked at the top of the
+        # loop so an in-flight stream is never cut mid-response — each call is
+        # already bounded by the per-call request/stale timeouts; this bounds
+        # their ACCUMULATION across iterations.
+        if _turn_deadline is not None and time.monotonic() >= _turn_deadline:
+            _turn_exit_reason = f"time_budget_exhausted({_max_turn_seconds:.0f}s)"
+            if not agent.quiet_mode:
+                agent._safe_print(
+                    f"\n⏱️  Turn time budget exhausted "
+                    f"({_max_turn_seconds:.0f}s) — stopping."
+                )
+            break
+
         api_call_count += 1
         agent._api_call_count = api_call_count
         agent._touch_activity(f"starting API call #{api_call_count}")

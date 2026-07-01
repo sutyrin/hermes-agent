@@ -3,6 +3,7 @@ from __future__ import annotations
 import textwrap
 
 from hermes_cli.timeouts import (
+    get_max_turn_seconds,
     get_provider_request_timeout,
     get_provider_stale_timeout,
 )
@@ -128,6 +129,57 @@ def test_invalid_stale_timeout_values_return_none(monkeypatch, tmp_path):
 
     assert get_provider_stale_timeout("openai-codex", "gpt-5.4") is None
     assert get_provider_stale_timeout("openai-codex", "gpt-5.5") is None
+
+
+def test_max_turn_seconds_env_wins(monkeypatch, tmp_path):
+    """HERMES_MAX_TURN_SECONDS short-circuits config resolution."""
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setenv("HERMES_MAX_TURN_SECONDS", "900")
+    assert get_max_turn_seconds() == 900.0
+
+
+def test_max_turn_seconds_invalid_env_returns_none(monkeypatch, tmp_path):
+    """Zero / negative / non-numeric env values mean 'no cap' (None)."""
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    for bad in ("0", "-5", "fast"):
+        monkeypatch.setenv("HERMES_MAX_TURN_SECONDS", bad)
+        assert get_max_turn_seconds() is None
+
+
+def test_max_turn_seconds_unset_returns_none(monkeypatch, tmp_path):
+    """No env, no config key → None (unbounded, historical behaviour)."""
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.delenv("HERMES_MAX_TURN_SECONDS", raising=False)
+    _write_config(tmp_path, "")
+
+    import importlib
+    from hermes_cli import config as cfg_mod
+    importlib.reload(cfg_mod)
+    from hermes_cli import timeouts as to_mod
+    importlib.reload(to_mod)
+
+    assert to_mod.get_max_turn_seconds() is None
+
+
+def test_max_turn_seconds_from_config(monkeypatch, tmp_path):
+    """agent.max_turn_seconds is honored when the env var is unset."""
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.delenv("HERMES_MAX_TURN_SECONDS", raising=False)
+    _write_config(
+        tmp_path,
+        """\
+        agent:
+          max_turn_seconds: 600
+        """,
+    )
+
+    import importlib
+    from hermes_cli import config as cfg_mod
+    importlib.reload(cfg_mod)
+    from hermes_cli import timeouts as to_mod
+    importlib.reload(to_mod)
+
+    assert to_mod.get_max_turn_seconds() == 600.0
 
 
 def test_anthropic_adapter_honors_timeout_kwarg():

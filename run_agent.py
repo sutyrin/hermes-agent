@@ -2654,6 +2654,13 @@ class AIAgent:
                 + "the per-turn iteration/cost budget was exhausted before a "
                 "final answer. Send `continue` to keep going."
             )
+        if reason.startswith("time_budget_exhausted"):
+            return (
+                prefix
+                + "the per-turn time limit was reached before a final answer "
+                "(the model or a tool was taking too long). Send `continue` to "
+                "keep going, or raise `HERMES_MAX_TURN_SECONDS`."
+            )
         if reason == "ollama_runtime_context_too_small":
             return (
                 prefix
