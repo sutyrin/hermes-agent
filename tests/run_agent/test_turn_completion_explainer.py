@@ -106,6 +106,16 @@ def test_explanation_for_all_retries_exhausted():
     assert "retries" in out.lower()
 
 
+def test_explanation_for_time_budget_exhausted_prefix_match():
+    """``time_budget_exhausted(...)`` carries a parenthetical seconds suffix."""
+    out = AIAgent._format_turn_completion_explanation(
+        "time_budget_exhausted(900s)"
+    )
+    assert out  # non-empty
+    assert "time limit" in out.lower()
+    assert "continue" in out.lower()
+
+
 # --------------------------------------------------------------------------
 # 2. Enable/disable seam
 # --------------------------------------------------------------------------
